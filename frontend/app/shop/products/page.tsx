@@ -1,10 +1,10 @@
 "use client";
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Plus, Search, Archive } from "lucide-react";
+import { Plus, Search, Archive, Pencil } from "lucide-react";
 import { api, toApiError } from "@/lib/api";
 import { useAsync, useDebounced } from "@/lib/hooks";
 import { Category, Paged, ProductRow } from "@/lib/types";
@@ -55,10 +55,36 @@ function AddProduct({ open, onClose, onDone }: { open: boolean; onClose: () => v
   );
 }
 
+const editSchema = z.object({ costPrice: z.string().regex(priceRe, "e.g. 120 or 120.50"), sellingPrice: z.string().regex(priceRe, "e.g. 150 or 150.00"), minLevel: intStr, reorderPoint: intStr, expiryWarnDays: z.string().regex(/^([1-9]|[1-8]\d|90)$/, "1 to 90 days") })
+  .superRefine((v, c) => { if (priceRe.test(v.costPrice) && priceRe.test(v.sellingPrice) && Number(v.sellingPrice) < Number(v.costPrice)) c.addIssue({ code: "custom", path: ["sellingPrice"], message: "Selling price is below cost price" }); });
+type EV = z.infer<typeof editSchema>;
+function EditProduct({ row, onClose, onDone }: { row: ProductRow | null; onClose: () => void; onDone: () => void }) {
+  const { register, handleSubmit, reset, setError, formState: { errors, isSubmitting } } = useForm<EV>({ resolver: zodResolver(editSchema) });
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => { if (row) { reset({ costPrice: String(row.costPrice), sellingPrice: String(row.sellingPrice), minLevel: String(row.minLevel), reorderPoint: String(row.reorderPoint), expiryWarnDays: String(row.expiryWarnDays) }); setErr(null); } }, [row, reset]);
+  const submit = async (v: EV) => {
+    setErr(null);
+    try { await api(`/products/${row!.inventoryId}`, { method: "PATCH", body: { costPrice: v.costPrice, sellingPrice: v.sellingPrice, minLevel: Number(v.minLevel), reorderPoint: Number(v.reorderPoint), ...(row!.perishable ? { expiryWarnDays: Number(v.expiryWarnDays) } : {}) } }); onDone(); onClose(); }
+    catch (e) { setErr(applyServerErrors(toApiError(e), setError, ["costPrice", "sellingPrice", "minLevel", "reorderPoint", "expiryWarnDays"])); }
+  };
+  return (
+    <Modal open={!!row} onClose={onClose} title={`Edit ${row?.name ?? ""}`}>
+      <form noValidate className="grid gap-4 sm:grid-cols-2" onSubmit={handleSubmit(submit)}>
+        {err && <div className="sm:col-span-2"><Alert>{err}</Alert></div>}
+        <Input label="Cost price" inputMode="decimal" error={errors.costPrice?.message} {...register("costPrice")} /><Input label="Selling price" inputMode="decimal" error={errors.sellingPrice?.message} {...register("sellingPrice")} />
+        <Input label="Minimum level" inputMode="numeric" hint="Below this counts as low stock" error={errors.minLevel?.message} {...register("minLevel")} /><Input label="Reorder point" inputMode="numeric" hint="Reorder soon at or below this" error={errors.reorderPoint?.message} {...register("reorderPoint")} />
+        {row?.perishable && <Input label="Warn before expiry (days)" inputMode="numeric" className="sm:col-span-2" error={errors.expiryWarnDays?.message} {...register("expiryWarnDays")} />}
+        <p className="text-xs text-muted sm:col-span-2">Name, SKU, category and the perishable setting come from the shared catalog and are managed by an administrator. Stock changes on the Inventory page.</p>
+        <div className="flex justify-end gap-2 sm:col-span-2"><Button type="button" variant="ghost" onClick={onClose}>Cancel</Button><Button type="submit" loading={isSubmitting}>Save changes</Button></div>
+      </form>
+    </Modal>
+  );
+}
+
 function Products() {
   const params = useSearchParams();
   const [q, setQ] = useState(params.get("q") ?? ""); const [sort, setSort] = useState("name"); const [page, setPage] = useState(1);
-  const dq = useDebounced(q); const [adding, setAdding] = useState(false); const [archiving, setArchiving] = useState<ProductRow | null>(null); const [archErr, setArchErr] = useState<string | null>(null);
+  const dq = useDebounced(q); const [adding, setAdding] = useState(false); const [editing, setEditing] = useState<ProductRow | null>(null); const [archiving, setArchiving] = useState<ProductRow | null>(null); const [archErr, setArchErr] = useState<string | null>(null);
   const { data, error, loading, reload } = useAsync(() => api<Paged<ProductRow>>("/products", { query: { q: dq, sort, page, pageSize: 15 } }), [dq, sort, page]);
   const archive = async () => { if (!archiving) return; setArchErr(null); try { await api(`/products/${archiving.inventoryId}`, { method: "DELETE" }); setArchiving(null); reload(); } catch (e) { setArchErr(toApiError(e).message); } };
   return (
@@ -74,9 +100,10 @@ function Products() {
             <tbody>{data.items.map((p) => (<tr key={p.inventoryId} className="border-b border-line/60 last:border-0 hover:bg-white/[.02]"><td className="td font-mono text-xs text-muted">{p.sku}</td>
               <td className="td font-medium">{p.name} {p.perishable && <Badge tone="amber">Perishable</Badge>}</td><td className="td text-muted">{p.category}</td><td className="td text-right">{money(p.costPrice)}</td><td className="td text-right">{money(p.sellingPrice)}</td>
               <td className="td text-right">{p.quantity}</td><td className="td"><Badge tone={stockTone(p.status)}>{stockLabel(p.status)}</Badge></td>
-              <td className="td text-right"><Button variant="ghost" size="sm" aria-label={`Archive ${p.name}`} onClick={() => { setArchErr(null); setArchiving(p); }}><Archive className="h-4 w-4" /></Button></td></tr>))}</tbody></Table>
+              <td className="td"><div className="flex justify-end gap-1"><Button variant="ghost" size="sm" aria-label={`Edit ${p.name}`} onClick={() => setEditing(p)}><Pencil className="h-4 w-4" /></Button><Button variant="ghost" size="sm" aria-label={`Archive ${p.name}`} onClick={() => { setArchErr(null); setArchiving(p); }}><Archive className="h-4 w-4" /></Button></div></td></tr>))}</tbody></Table>
             <Pager page={data.page} pageSize={data.pageSize} total={data.total} onChange={setPage} /></>)}
       </Card>
+      <EditProduct row={editing} onClose={() => setEditing(null)} onDone={reload} />
       <AddProduct open={adding} onClose={() => setAdding(false)} onDone={reload} />
       <Modal open={!!archiving} onClose={() => setArchiving(null)} title="Archive product?">
         <p className="text-sm text-muted">{archiving?.name} will be hidden from your lists. Its sales and stock history are kept.</p>{archErr && <div className="mt-3"><Alert>{archErr}</Alert></div>}

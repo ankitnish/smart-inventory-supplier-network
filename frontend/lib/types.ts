@@ -4,7 +4,7 @@ export interface Paged<T> { total: number; page: number; pageSize: number; items
 export type StockStatus = "OK" | "REORDER" | "LOW" | "OUT_OF_STOCK";
 export type Risk = "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
 export interface Category { id: string; name: string }
-export interface ProductRow { inventoryId: string; productId: string; sku: string; barcode: string | null; name: string; category: string; unit: string; perishable: boolean; costPrice: string; sellingPrice: string; quantity: number; status: StockStatus; updatedAt: string }
+export interface ProductRow { inventoryId: string; productId: string; sku: string; barcode: string | null; name: string; category: string; unit: string; perishable: boolean; costPrice: string; sellingPrice: string; quantity: number; minLevel: number; reorderPoint: number; expiryWarnDays: number; status: StockStatus; updatedAt: string }
 export interface InventoryRow { inventoryId: string; sku: string; name: string; perishable: boolean; quantity: number; reserved: number; available: number; minLevel: number; reorderPoint: number; status: StockStatus; sellableQuantity?: number; expiredQuantity?: number; updatedAt: string }
 export interface Movement { id: string; type: string; delta: number; balanceAfter: number; reason: string; createdAt: string }
 export interface SaleRow { id: string; total: string; soldAt: string; items: { id: string; quantity: number; unitPrice: string; lineTotal: string; inventory: { product: { name: string; sku: string } } }[] }
@@ -58,3 +58,11 @@ export interface AdminOrderRow { id: string; number: string; status: OrderRow["s
 export interface AuditRow { id: string; action: string; entity: string; entityId: string | null; createdAt: string; actor: string; metadata: unknown }
 export interface AdminCategory { id: string; name: string; products: number }
 export interface AdminProduct { id: string; sku: string; barcode: string | null; name: string; unit: string; perishable: boolean; isActive: boolean; category: { id: string; name: string }; shops: number; listings: number }
+
+export interface OfferRow {
+  offerId: string; supplierId: string; supplierName: string; verified: boolean; unitPrice: string; availableQuantity: number; minOrderQty: number; leadTimeDays: number; reliability: number | null; distanceKm: number | null;
+  rank?: number; score?: number; factorScores?: Record<string, number>; contributions?: Record<string, number>; explanation?: string;
+}
+export interface OfferResult { ranking: { available: true; effectiveWeights: Record<string, number>; notes: string[] } | { available: false; reason: string }; offers: OfferRow[] }
+export interface SupplierRow { id: string; name: string; address: string | null; verified: boolean; reliability: number | null }
+export interface SupplierProfile extends SupplierRow { products: { id: string; unitPrice: string; quantity: number; leadTimeDays: number; minOrderQty: number; product: { id: string; sku: string; name: string } }[] }

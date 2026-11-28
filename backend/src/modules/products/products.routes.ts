@@ -6,6 +6,7 @@ import { asyncHandler, HttpError, ok } from "../../utils/http";
 import { requireActive, requireAuth, requireRole, shopIdOf } from "../../middleware/auth";
 import { stockStatus } from "../inventory/stock-math";
 import { daysUntilExpiry } from "../inventory/expiry";
+import { updateShopProduct } from "./product-edit";
 
 const r = Router();
 r.use(requireAuth, requireRole("SHOP_OWNER"), requireActive);
@@ -37,7 +38,7 @@ r.get("/", asyncHandler(async (req, res) => {
   ok(res, { total, page: q.page, pageSize: q.pageSize, items: rows.map((i) => ({
     inventoryId: i.id, productId: i.productId, sku: i.product.sku, barcode: i.product.barcode, name: i.product.name,
     category: i.product.category.name, unit: i.product.unit, perishable: i.product.perishable,
-    costPrice: i.costPrice, sellingPrice: i.sellingPrice, quantity: i.quantity,
+    costPrice: i.costPrice, sellingPrice: i.sellingPrice, quantity: i.quantity, minLevel: i.minLevel, reorderPoint: i.reorderPoint, expiryWarnDays: i.expiryWarnDays,
     status: stockStatus(i.quantity, i.reserved, i.minLevel, i.reorderPoint), updatedAt: i.updatedAt })) });
 }));
 
@@ -91,6 +92,16 @@ r.post("/", asyncHandler(async (req, res) => {
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") throw new HttpError(409, "SKU or barcode already exists", "DUPLICATE");
     throw e;
   }
+}));
+
+const editSchema = z.object({
+  costPrice: money.optional(), sellingPrice: money.optional(),
+  minLevel: z.number().int().min(0).max(1_000_000).optional(), reorderPoint: z.number().int().min(0).max(1_000_000).optional(), expiryWarnDays: z.number().int().min(1).max(90).optional(),
+}).refine((b) => Object.values(b).some((v) => v !== undefined), "Nothing to update");
+
+r.patch("/:inventoryId", asyncHandler(async (req, res) => {
+  const row = await updateShopProduct(shopIdOf(req), req.user!.id, req.params.inventoryId, editSchema.parse(req.body));
+  ok(res, { inventoryId: row.id, costPrice: row.costPrice, sellingPrice: row.sellingPrice, minLevel: row.minLevel, reorderPoint: row.reorderPoint, expiryWarnDays: row.expiryWarnDays });
 }));
 
 // Archive (soft delete): history and movements are kept.
