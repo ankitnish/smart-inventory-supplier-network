@@ -66,3 +66,15 @@ export interface OfferRow {
 export interface OfferResult { ranking: { available: true; effectiveWeights: Record<string, number>; notes: string[] } | { available: false; reason: string }; offers: OfferRow[] }
 export interface SupplierRow { id: string; name: string; address: string | null; verified: boolean; reliability: number | null }
 export interface SupplierProfile extends SupplierRow { products: { id: string; unitPrice: string; quantity: number; leadTimeDays: number; minOrderQty: number; product: { id: string; sku: string; name: string } }[] }
+
+export type Granularity = "day" | "week" | "month";
+export interface SalesReport { granularity: Granularity; totals: { revenue: string; units: number; transactions: number }; series: { period: string; revenue: string; units: number; transactions: number }[] }
+export interface InventoryValue { units: number; costValue: string; retailValue: string; potentialMargin: string; byCategory: { category: string; costValue: string }[] }
+export interface ProductPerformance { top: { name: string; sku: string; units: number; revenue: string }[]; slow: { name: string; sku: string; onHand: number; units: number }[] }
+export interface StockoutReport { total: number; currentlyOut: number; items: { name: string; sku: string; count: number; lastAt: string }[] }
+export interface SupplierPerf { supplier: string; orders: number; delivered: number; rejected: number; cancelled: number; spend: string; avgDaysToReceive: number | null; fulfilmentRate: number | null }
+export interface OrderTrend { granularity: Granularity; byStatus: Record<string, number>; series: { period: string; orders: number; spend: string }[] }
+export interface ForecastActual {
+  actual: { date: string; units: number }[]; forecast: { generatedAt: string; method: string; values: { date: string; units: number }[] } | null;
+  evaluation: { forecastsEvaluated: number; daysEvaluated: number; mae: number | null; rmse: number | null; byMethod: { method: string; forecasts: number; days: number; mae: number | null; rmse: number | null }[] } | null;
+}

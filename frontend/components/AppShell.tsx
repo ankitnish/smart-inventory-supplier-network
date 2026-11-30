@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { ReactNode, useEffect, useState } from "react";
-import { Bell, Boxes, ClipboardList, LayoutDashboard, LogOut, Menu, PanelLeftClose, PackageSearch, PanelLeftOpen, ScrollText, Search, ShieldCheck, ShoppingCart, Sparkles, Truck, Users, X } from "lucide-react";
+import { BarChart3, Bell, Boxes, ClipboardList, LayoutDashboard, LogOut, Menu, PanelLeftClose, PackageSearch, PanelLeftOpen, ScrollText, Search, ShieldCheck, ShoppingCart, Sparkles, Truck, Users, X } from "lucide-react";
 import { homeFor, useAuth } from "@/lib/auth";
 import { api } from "@/lib/api";
 import { useAsync } from "@/lib/hooks";
@@ -14,7 +14,7 @@ type NavItem = { href: string; label: string; icon: typeof LayoutDashboard };
 const NAVS: Record<Role, NavItem[]> = {
   SHOP_OWNER: [
     { href: "/shop/dashboard", label: "Dashboard", icon: LayoutDashboard }, { href: "/shop/products", label: "Products", icon: Boxes },
-    { href: "/shop/inventory", label: "Inventory", icon: ClipboardList }, { href: "/shop/sales", label: "Sales", icon: ShoppingCart },
+    { href: "/shop/inventory", label: "Inventory", icon: ClipboardList }, { href: "/shop/sales", label: "Sales", icon: ShoppingCart }, { href: "/shop/analytics", label: "Analytics", icon: BarChart3 },
     { href: "/shop/recommendations", label: "Recommendations", icon: Sparkles }, { href: "/shop/suppliers", label: "Suppliers", icon: PackageSearch }, { href: "/shop/purchase-orders", label: "Purchase orders", icon: Truck },
   ],
   SUPPLIER: [

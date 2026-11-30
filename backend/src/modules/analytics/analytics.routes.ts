@@ -4,6 +4,8 @@ import { prisma } from "../../services/prisma";
 import { asyncHandler, ok } from "../../utils/http";
 import { requireActive, requireAuth, requireRole, shopIdOf } from "../../middleware/auth";
 import { stockStatus } from "../inventory/stock-math";
+import { z } from "zod";
+import { forecastVsActual, inventoryValue, orderTrend, productPerformance, salesSeries, stockouts, supplierPerformance } from "./analytics-reports";
 
 const r = Router();
 r.use(requireAuth, requireRole("SHOP_OWNER"), requireActive);
@@ -54,6 +56,24 @@ r.get("/shop-summary", asyncHandler(async (req, res) => {
     recentSales: recentSales.map((s) => ({ id: s.id, total: s.total.toString(), soldAt: s.soldAt, lines: s._count.items })),
     notifications: { unread, items: notifications },
   });
+}));
+
+// ---------------------------------------------------------------- detailed reports (shop owner's own data only)
+const win = z.object({
+  range: z.coerce.number().int().refine((n) => [7, 30, 90, 180, 365].includes(n), "range must be 7, 30, 90, 180 or 365").default(30),
+  granularity: z.enum(["day", "week", "month"]).default("day"), productId: z.string().min(1).optional(),
+});
+const windowOf = (range: number) => { const n = new Date(); return { from: new Date(Date.UTC(n.getUTCFullYear(), n.getUTCMonth(), n.getUTCDate()) - (range - 1) * DAY), to: n }; };
+
+r.get("/sales", asyncHandler(async (req, res) => { const q = win.parse(req.query); const { from, to } = windowOf(q.range); ok(res, await salesSeries(shopIdOf(req), from, to, q.granularity, q.productId)); }));
+r.get("/inventory-value", asyncHandler(async (req, res) => ok(res, await inventoryValue(shopIdOf(req)))));
+r.get("/product-performance", asyncHandler(async (req, res) => { const { from, to } = windowOf(win.parse(req.query).range); ok(res, await productPerformance(shopIdOf(req), from, to)); }));
+r.get("/stockouts", asyncHandler(async (req, res) => { const { from, to } = windowOf(win.parse(req.query).range); ok(res, await stockouts(shopIdOf(req), from, to)); }));
+r.get("/supplier-performance", asyncHandler(async (req, res) => { const { from, to } = windowOf(win.parse(req.query).range); ok(res, await supplierPerformance(shopIdOf(req), from, to)); }));
+r.get("/order-trend", asyncHandler(async (req, res) => { const q = win.parse(req.query); const { from, to } = windowOf(q.range); ok(res, await orderTrend(shopIdOf(req), from, to, q.granularity)); }));
+r.get("/forecast-vs-actual", asyncHandler(async (req, res) => {
+  const q = z.object({ productId: z.string().min(1), days: z.coerce.number().int().min(7).max(60).default(21) }).parse(req.query);
+  ok(res, await forecastVsActual(shopIdOf(req), q.productId, q.days));
 }));
 
 export default r;

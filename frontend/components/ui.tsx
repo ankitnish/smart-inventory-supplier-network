@@ -15,7 +15,7 @@ export function Button({ variant = "primary", loading, size = "md", className, c
     </button>
   );
 }
-export const Card = ({ className, children }: { className?: string; children: ReactNode }) => <div className={cx("rounded-xl border border-line bg-card p-5", className)}>{children}</div>;
+export const Card = ({ className, children }: { className?: string; children: ReactNode }) => <div className={cx("min-w-0 rounded-xl border border-line bg-card p-5", className)}>{children}</div>;
 
 const tones = { green: "bg-emerald/15 text-emerald", lime: "bg-lime/15 text-lime", amber: "bg-amber/15 text-amber", red: "bg-danger/15 text-danger", gray: "bg-white/8 text-muted" };
 export const Badge = ({ tone = "gray", children }: { tone?: keyof typeof tones; children: ReactNode }) => <span className={cx("inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium", tones[tone])}>{children}</span>;

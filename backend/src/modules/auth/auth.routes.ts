@@ -8,6 +8,7 @@ import { env } from "../../config/env";
 import { prisma } from "../../services/prisma";
 import { asyncHandler, HttpError, ok } from "../../utils/http";
 import { requireAuth } from "../../middleware/auth";
+import { inactiveMessage } from "./account-messages";
 
 const r = Router();
 const limiter = rateLimit({ windowMs: 15 * 60_000, limit: 20, standardHeaders: true, legacyHeaders: false });
@@ -39,7 +40,7 @@ r.post("/register", limiter, asyncHandler(async (req, res) => {
 
 r.post("/login", limiter, asyncHandler(async (req, res) => {
   const { email, password: pw } = z.object({ email: z.string().email().toLowerCase(), password: z.string().min(1) }).parse(req.body);
-  const user = await prisma.user.findUnique({ where: { email } });
+  const user = await prisma.user.findUnique({ where: { email }, include: { shop: { select: { verificationNote: true } }, supplier: { select: { verificationNote: true } } } });
   const valid = await bcrypt.compare(pw, user?.passwordHash ?? DUMMY_HASH); // constant-ish time whether or not user exists
   if (user?.lockedUntil && user.lockedUntil > new Date()) throw new HttpError(429, "Too many failed attempts. Try again later.", "LOCKED");
   if (!user || !valid) {
@@ -47,7 +48,7 @@ r.post("/login", limiter, asyncHandler(async (req, res) => {
       failedLogins: { increment: 1 }, ...(user.failedLogins + 1 >= 5 ? { lockedUntil: new Date(Date.now() + 15 * 60_000), failedLogins: 0 } : {}) } });
     throw new HttpError(401, "Invalid email or password", "BAD_CREDENTIALS");
   }
-  if (user.status === "SUSPENDED" || user.status === "REJECTED") throw new HttpError(403, "Account is not active", "ACCOUNT_INACTIVE");
+  if (user.status === "SUSPENDED" || user.status === "REJECTED") throw new HttpError(403, inactiveMessage(user.status, user.shop?.verificationNote ?? user.supplier?.verificationNote), "ACCOUNT_INACTIVE");
   await prisma.user.update({ where: { id: user.id }, data: { failedLogins: 0, lockedUntil: null } });
   const token = sign(user.id);
   res.cookie("sid", token, cookieOpts);
