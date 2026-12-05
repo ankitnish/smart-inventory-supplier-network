@@ -1,5 +1,11 @@
 import crypto from "crypto";
 import { Prisma } from "@prisma/client";
+import {
+  emitToUser,
+  emitToShop,
+  emitToSupplier,
+  REALTIME_EVENTS,
+} from "../../realtime/events";
 import { prisma } from "../../services/prisma";
 import { HttpError } from "../../utils/http";
 import { lineTotal, sumTotals } from "../inventory/stock-math";
@@ -8,12 +14,66 @@ import { OrderHook, receiveOrder, transitionOrder } from "./po.service";
 
 const orderNumber = () => `PO-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
 
-async function notifyParty(orderId: string, party: "shop" | "supplier", title: string, body: string) {
-  const o = await prisma.purchaseOrder.findUnique({ where: { id: orderId }, include: { shop: true, supplier: true } });
+
+async function notifyParty(
+  orderId: string,
+  party: "shop" | "supplier",
+  title: string,
+  body: string
+) {
+  const o = await prisma.purchaseOrder.findUnique({
+    where: { id: orderId },
+    include: {
+      shop: true,
+      supplier: true,
+    },
+  });
+
   if (!o) return;
-  await prisma.notification.create({ data: { userId: party === "shop" ? o.shop.ownerId : o.supplier.ownerId,
-    type: "purchase-order.updated", title, body: `${o.number}: ${body}`, data: { orderId } } });
+
+  const userId =
+    party === "shop"
+      ? o.shop.ownerId
+      : o.supplier.ownerId;
+
+  const notification = await prisma.notification.create({
+    data: {
+      userId,
+      type: "purchase-order.updated",
+      title,
+      body: `${o.number}: ${body}`,
+      data: { orderId },
+    },
+  });
+
+  // Notify the recipient after saving to PostgreSQL.
+  emitToUser(
+    userId,
+    REALTIME_EVENTS.NOTIFICATION_CREATED,
+    {
+      notificationId: notification.id,
+    }
+  );
+
+  // Refresh purchase orders for both parties.
+  const payload = {
+    orderId: o.id,
+    status: o.status,
+  };
+
+  emitToShop(
+    o.shopId,
+    REALTIME_EVENTS.PURCHASE_ORDER_STATUS_UPDATED,
+    payload
+  );
+
+  emitToSupplier(
+    o.supplierId,
+    REALTIME_EVENTS.PURCHASE_ORDER_STATUS_UPDATED,
+    payload
+  );
 }
+
 const audit = (actorId: string, action: string, orderId: string, metadata?: Prisma.InputJsonValue) =>
   prisma.auditLog.create({ data: { actorId, action, entity: "PurchaseOrder", entityId: orderId, metadata } });
 
@@ -39,9 +99,12 @@ export async function createOrder(shopId: string, actorId: string, input: Create
         if (i.quantity > o.quantity) throw new HttpError(422, `Supplier has only ${o.quantity} available`, "EXCEEDS_STOCK");
         return { supplierProductId: o.id, productId: o.productId, quantity: i.quantity, unitPrice: o.unitPrice, lineTotal: lineTotal(i.quantity, o.unitPrice) };
       });
-      const created = await tx.purchaseOrder.create({ include: { items: true }, data: {
-        number: orderNumber(), shopId, supplierId: input.supplierId, status: "DRAFT", idempotencyKey: input.idempotencyKey,
-        total: sumTotals(lines.map((l) => l.lineTotal)), items: { create: lines } } });
+      const created = await tx.purchaseOrder.create({
+        include: { items: true }, data: {
+          number: orderNumber(), shopId, supplierId: input.supplierId, status: "DRAFT", idempotencyKey: input.idempotencyKey,
+          total: sumTotals(lines.map((l) => l.lineTotal)), items: { create: lines }
+        }
+      });
       await tx.pOStatusHistory.create({ data: { orderId: created.id, to: "DRAFT", actorId, note: "Created" } });
       return created;
     });
@@ -121,8 +184,12 @@ export async function shipOrder(supplierId: string, actorId: string, orderId: st
     const perishable = await tx.product.findMany({ where: { id: { in: order.items.map((i) => i.productId) }, perishable: true }, select: { id: true } });
     const missing = await tx.purchaseOrderItem.count({ where: { orderId: order.id, productId: { in: perishable.map((p) => p.id) }, expiryDate: null } });
     if (missing > 0) throw new HttpError(422, "Expiry date required for every perishable line before shipping", "EXPIRY_REQUIRED");
-    await tx.delivery.create({ data: { reference: `DL-${crypto.randomBytes(4).toString("hex").toUpperCase()}`, orderId: order.id, status: "IN_TRANSIT",
-      dispatchedAt: new Date(), estimatedAt: input.estimatedAt, tracking: input.tracking } });
+    await tx.delivery.create({
+      data: {
+        reference: `DL-${crypto.randomBytes(4).toString("hex").toUpperCase()}`, orderId: order.id, status: "IN_TRANSIT",
+        dispatchedAt: new Date(), estimatedAt: input.estimatedAt, tracking: input.tracking
+      }
+    });
   };
   const o = await transitionOrder(orderId, actorId, "SUPPLIER", "SHIPPED", { supplierId }, undefined, hook);
   await audit(actorId, "purchase-order.ship", orderId);

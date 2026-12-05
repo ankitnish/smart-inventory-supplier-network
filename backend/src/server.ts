@@ -1,9 +1,30 @@
+
 import http from "http";
-import { Server } from "socket.io";
 import { env } from "./config/env";
 import { createApp } from "./app";
+import { initializeSocket } from "./realtime/socket";
+import {
+  initializeRedisAdapter,
+} from "./realtime/redis-adapter";
 
-const server = http.createServer(createApp());
-// Realtime auth + per-user rooms are added in Phase 5 (events documented in /realtime/events).
-new Server(server, { cors: { origin: env.CORS_ORIGIN.split(","), credentials: true } });
-server.listen(env.PORT, () => console.log(JSON.stringify({ level: "info", msg: `API listening on :${env.PORT}` })));
+async function startServer() {
+  const server = http.createServer(createApp());
+
+  const io = initializeSocket(server);
+
+  await initializeRedisAdapter(io);
+
+  server.listen(env.PORT, () => {
+    console.log(
+      JSON.stringify({
+        level: "info",
+        msg: `API listening on :${env.PORT}`,
+      })
+    );
+  });
+}
+
+startServer().catch((error) => {
+  console.error("Failed to start server:", error);
+  process.exit(1);
+});

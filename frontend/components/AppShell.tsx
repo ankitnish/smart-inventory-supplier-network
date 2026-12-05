@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { socket } from "@/lib/socket";
 import { usePathname, useRouter } from "next/navigation";
 import { ReactNode, useEffect, useState } from "react";
 import { BarChart3, Bell, Boxes, ClipboardList, LayoutDashboard, LogOut, Menu, PanelLeftClose, PackageSearch, PanelLeftOpen, ScrollText, Search, ShieldCheck, ShoppingCart, Sparkles, Truck, Users, X } from "lucide-react";
@@ -45,7 +46,50 @@ export function AuthGate({ role, children }: { role: Role; children: ReactNode }
 function NotificationBell() {
   const [open, setOpen] = useState(false);
   const { data, reload } = useAsync(() => api<{ unread: number; items: NotificationRow[] }>("/notifications", { query: { pageSize: 8 } }), []);
-  useEffect(() => { const t = setInterval(reload, 60_000); return () => clearInterval(t); }, [reload]); // polling fallback; live push comes with the real-time phase
+  
+useEffect(() => {
+  const refreshNotifications = () => {
+    reload();
+  };
+
+  const handleConnect = () => {
+    console.log("[Socket.IO] Connected");
+    reload();
+  };
+
+  const handleDisconnect = () => {
+    console.log("[Socket.IO] Disconnected");
+  };
+
+  const handleConnectError = (error: Error) => {
+    console.warn("[Socket.IO]", error.message);
+  };
+
+  socket.on("connect", handleConnect);
+  socket.on("disconnect", handleDisconnect);
+  socket.on("connect_error", handleConnectError);
+  socket.on("notification:created", refreshNotifications);
+
+  socket.connect();
+
+  // Fallback polling also reconciles missed events.
+  const timer = setInterval(reload, 60_000);
+
+  return () => {
+    clearInterval(timer);
+
+    socket.off("connect", handleConnect);
+    socket.off("disconnect", handleDisconnect);
+    socket.off("connect_error", handleConnectError);
+    socket.off(
+      "notification:created",
+      refreshNotifications
+    );
+
+    socket.disconnect();
+  };
+}, [reload]);
+
   const markAll = async () => { await api("/notifications/read-all", { method: "POST" }); reload(); };
   return (
     <div className="relative">
