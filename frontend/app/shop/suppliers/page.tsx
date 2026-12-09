@@ -96,10 +96,11 @@ function OfferCard({ o, wanted, effective, onProfile, onOrder }: { o: OfferRow; 
 function Compare() {
   const prods = useAsync(() => api<Paged<ProductRow>>("/products", { query: { pageSize: 100 } }), []);
   const [productId, setProductId] = useState(""); const [quantity, setQuantity] = useState("20"); const [maxPrice, setMaxPrice] = useState(""); const [maxLead, setMaxLead] = useState(""); const [name, setName] = useState("");
+  const [maxDistance, setMaxDistance] = useState("");
   const [w, setW] = useState<Record<string, number>>(DEFAULT_W);
-  const [applied, setApplied] = useState<null | { productId: string; quantity: string; maxPrice: string; maxLead: string; name: string; w: Record<string, number> }>(null);
+  const [applied, setApplied] = useState<null | { productId: string; quantity: string; maxPrice: string; maxLead: string; maxDistance: string; name: string; w: Record<string, number> }>(null);
   const [profile, setProfile] = useState<string | null>(null); const [ordering, setOrdering] = useState<OfferRow | null>(null);
-  const res = useAsync(() => (applied ? api<OfferResult>("/suppliers/offers", { query: { productId: applied.productId, quantity: applied.quantity, maxPrice: applied.maxPrice, maxLeadDays: applied.maxLead, q: applied.name,
+  const res = useAsync(() => (applied ? api<OfferResult>("/suppliers/offers", { query: { productId: applied.productId, quantity: applied.quantity, maxPrice: applied.maxPrice, maxLeadDays: applied.maxLead, maxDistanceKm: applied.maxDistance, q: applied.name,
     wPrice: applied.w.price, wAvailability: applied.w.availability, wDelivery: applied.w.delivery, wReliability: applied.w.reliability, wDistance: applied.w.distance } }) : Promise.resolve(null)), [applied]);
   const allZero = Object.values(w).every((v) => v === 0); const qtyOk = /^[1-9]\d{0,6}$/.test(quantity); const chosen = prods.data?.items.find((p) => p.productId === productId);
   const canRun = !!productId && qtyOk && !allZero;
@@ -113,13 +114,21 @@ function Compare() {
         <Input label="Quantity needed" inputMode="numeric" value={quantity} onChange={(e) => setQuantity(e.target.value)} error={quantity && !qtyOk ? "Whole number of 1 or more" : undefined} />
         <div className="grid grid-cols-2 gap-3"><Input label="Max price (optional)" inputMode="decimal" value={maxPrice} onChange={(e) => setMaxPrice(e.target.value)} /><Input label="Max lead days" inputMode="numeric" value={maxLead} onChange={(e) => setMaxLead(e.target.value)} /></div>
         <Input label="Supplier name contains" value={name} onChange={(e) => setName(e.target.value)} />
+        <div>
+          <label htmlFor="max-distance" className="mb-1 block text-xs font-medium text-muted">Maximum supplier distance</label>
+          <select id="max-distance" className="field" value={maxDistance} onChange={(e) => setMaxDistance(e.target.value)}>
+            <option value="">Any distance</option>
+            {[5, 10, 25, 50, 100, 250, 500].map((km) => <option key={km} value={String(km)}>Within {km} km</option>)}
+          </select>
+          <p className="mt-1 text-xs text-muted">Suppliers without saved coordinates are excluded when a distance limit is selected.</p>
+        </div>
         <fieldset className="space-y-3 border-t border-line pt-4"><legend className="text-sm font-medium">What matters most?</legend>
           <p className="text-xs text-muted">Move a slider to change how much a factor counts. Factors with missing data (such as reliability for new suppliers) are left out automatically.</p>
           {FACTORS.map(([k, l]) => <div key={k}><div className="flex justify-between text-xs"><label htmlFor={`w-${k}`}>{l}</label><span className="text-muted">{w[k]}</span></div>
             <input id={`w-${k}`} type="range" min={0} max={100} step={5} value={w[k]} onChange={(e) => setW((x) => ({ ...x, [k]: Number(e.target.value) }))} className="w-full accent-lime" /></div>)}
-          <button type="button" className="text-xs text-lime hover:underline" onClick={() => setW(DEFAULT_W)}>Reset to defaults</button>
+             <button type="button" className="text-xs text-lime hover:underline" onClick={() => setW(DEFAULT_W)}>Reset to defaults</button>
           {allZero && <p className="text-xs text-danger">At least one factor must count.</p>}</fieldset>
-        <Button className="w-full" disabled={!canRun} onClick={() => setApplied({ productId, quantity, maxPrice, maxLead, name, w })}>Compare offers</Button>
+        <Button className="w-full" disabled={!canRun} onClick={() => setApplied({ productId, quantity, maxPrice, maxLead, maxDistance, name, w })}>Compare offers</Button>
       </Card>
       <div className="space-y-4 xl:col-span-2">
         {!applied ? <Card><EmptyState title="Choose a product to compare suppliers" hint="You will see each supplier's real price, stock and lead time, ranked by the factors you choose." /></Card>
@@ -129,7 +138,7 @@ function Compare() {
               <div className="rounded-lg border border-line bg-card p-3 text-xs text-muted"><span className="mr-2">Weights used:</span>{FACTORS.filter(([k]) => (res.data!.ranking as { effectiveWeights: Record<string, number> }).effectiveWeights[k] > 0).map(([k, l]) =>
                 <Badge key={k} tone="gray">{l} {Math.round((res.data!.ranking as { effectiveWeights: Record<string, number> }).effectiveWeights[k] * 100)}%</Badge>)}
                 {res.data.ranking.notes.map((n) => <p key={n} className="mt-1">{n}</p>)}</div>)}
-            {!res.data.offers.length ? <Card><EmptyState title="No offers match" hint="No verified supplier currently has this product in stock within your filters. Try relaxing the price or lead-time limits." /></Card> :
+            {!res.data.offers.length ? <Card><EmptyState title="No offers match" hint="No verified supplier currently has this product in stock within your filters. Try relaxing the price, lead-time or distance limits." /></Card> :
               res.data.offers.map((o) => <OfferCard key={o.offerId} o={o} wanted={Number(applied.quantity)} effective={res.data!.ranking.available ? res.data!.ranking.effectiveWeights : undefined} onProfile={() => setProfile(o.supplierId)} onOrder={() => setOrdering(o)} />)}
           </>)}
       </div>
@@ -143,10 +152,12 @@ function Browse() {
   const { data, error, loading, reload } = useAsync(() => api<Paged<SupplierRow>>("/suppliers", { query: { q: dq, page, pageSize: 15 } }), [dq, page]);
   return (
     <Card>
-      <div className="relative mb-4 max-w-sm"><Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-muted" aria-hidden /><input aria-label="Search suppliers" className="field pl-9" placeholder="Search suppliers by name" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} /></div>
-      {loading ? <TableSkeleton /> : error ? <ErrorState error={error} retry={reload} /> : !data?.items.length ? <EmptyState title="No suppliers found" hint="Only verified suppliers with stock are listed." /> : (
-        <><Table><thead><tr className="border-b border-line"><th className="th">Supplier</th><th className="th">Address</th><th className="th">Reliability</th><th className="th">Status</th><th className="th"><span className="sr-only">Open</span></th></tr></thead>
+      <div className="relative mb-4 max-w-lg"><Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-muted" aria-hidden /><input aria-label="Search suppliers" className="field pl-9" placeholder="Search by supplier name or city" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} /></div>
+      {loading ? <TableSkeleton /> : error ? <ErrorState error={error} retry={reload} /> : !data?.items.length ? <EmptyState title="No suppliers found" hint="Only verified and active suppliers are listed. Try searching by name or address." /> : (
+        <><Table><thead><tr className="border-b border-line"><th className="th">Supplier</th><th className="th">Address</th><th className="th">Reliability</th><th className="th">Available Products</th><th className="th">Availability</th><th className="th">Status</th><th className="th"><span className="sr-only">Open</span></th></tr></thead>
           <tbody>{data.items.map((s) => <tr key={s.id} className="border-b border-line/60 last:border-0 hover:bg-white/[.02]"><td className="td font-medium">{s.name}</td><td className="td text-muted">{s.address ?? "—"}</td><td className="td text-muted">{relText(s.reliability)}</td>
+            <td className="td font-medium">{s.availableProducts}</td>
+            <td className="td"><Badge tone={s.hasStock ? "green" : "amber"}>{s.hasStock ? "In Stock" : "Out of Stock"}</Badge></td>
             <td className="td"><Badge tone="green">Verified</Badge></td><td className="td text-right"><Button variant="outline" size="sm" onClick={() => setSel(s.id)}>Profile</Button></td></tr>)}</tbody></Table>
           <Pager page={data.page} pageSize={data.pageSize} total={data.total} onChange={setPage} /></>)}
       <ProfileModal id={sel} onClose={() => setSel(null)} />

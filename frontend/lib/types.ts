@@ -64,8 +64,16 @@ export interface OfferRow {
   rank?: number; score?: number; factorScores?: Record<string, number>; contributions?: Record<string, number>; explanation?: string;
 }
 export interface OfferResult { ranking: { available: true; effectiveWeights: Record<string, number>; notes: string[] } | { available: false; reason: string }; offers: OfferRow[] }
-export interface SupplierRow { id: string; name: string; address: string | null; verified: boolean; reliability: number | null }
-export interface SupplierProfile extends SupplierRow { products: { id: string; unitPrice: string; quantity: number; leadTimeDays: number; minOrderQty: number; product: { id: string; sku: string; name: string } }[] }
+export interface SupplierRow {
+  id: string;
+  name: string;
+  address: string | null;
+  verified: boolean;
+  reliability: number | null;
+  availableProducts: number;
+  hasStock: boolean;
+}
+export interface SupplierProfile extends Omit<SupplierRow, "availableProducts" | "hasStock"> { products: { id: string; unitPrice: string; quantity: number; leadTimeDays: number; minOrderQty: number; product: { id: string; sku: string; name: string } }[] }
 
 export type Granularity = "day" | "week" | "month";
 export interface SalesReport { granularity: Granularity; totals: { revenue: string; units: number; transactions: number }; series: { period: string; revenue: string; units: number; transactions: number }[] }
