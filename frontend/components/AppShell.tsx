@@ -1,4 +1,5 @@
 "use client";
+import { CalendarClock } from "lucide-react";
 import Link from "next/link";
 import { socket } from "@/lib/socket";
 import { usePathname, useRouter } from "next/navigation";
@@ -15,7 +16,7 @@ type NavItem = { href: string; label: string; icon: typeof LayoutDashboard };
 const NAVS: Record<Role, NavItem[]> = {
   SHOP_OWNER: [
     { href: "/shop/dashboard", label: "Dashboard", icon: LayoutDashboard }, { href: "/shop/products", label: "Products", icon: Boxes },
-    { href: "/shop/inventory", label: "Inventory", icon: ClipboardList }, { href: "/shop/sales", label: "Sales", icon: ShoppingCart }, { href: "/shop/analytics", label: "Analytics", icon: BarChart3 },
+    { href: "/shop/inventory", label: "Inventory", icon: ClipboardList }, { href: "/shop/expiry", label: "Expiry Management", icon: CalendarClock },{ href: "/shop/sales", label: "Sales", icon: ShoppingCart }, { href: "/shop/analytics", label: "Analytics", icon: BarChart3 },
     { href: "/shop/recommendations", label: "Recommendations", icon: Sparkles }, { href: "/shop/suppliers", label: "Suppliers", icon: PackageSearch }, { href: "/shop/purchase-orders", label: "Purchase orders", icon: Truck },
   ],
   SUPPLIER: [

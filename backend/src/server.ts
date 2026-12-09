@@ -1,4 +1,4 @@
-
+import { startExpiryScheduler } from "./services/expiry-scheduler";
 import http from "http";
 import { env } from "./config/env";
 import { createApp } from "./app";
@@ -15,6 +15,7 @@ async function startServer() {
   await initializeRedisAdapter(io);
 
   server.listen(env.PORT, () => {
+    startExpiryScheduler();
     console.log(
       JSON.stringify({
         level: "info",

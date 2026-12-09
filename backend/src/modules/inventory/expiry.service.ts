@@ -1,3 +1,7 @@
+import {
+  emitToUser,
+  REALTIME_EVENTS
+} from "../../realtime/events";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../../services/prisma";
 import { allocateFEFO, daysUntilExpiry, expiryStatus } from "./expiry";
@@ -52,11 +56,21 @@ export async function scanExpiryAlerts(shopId: string, today = new Date()) {
     const dup = await prisma.notification.findFirst({ where: { userId: shop.ownerId, type, data: { path: ["batchId"], equals: b.id } } });
     if (dup) continue;
     const d = daysUntilExpiry(b.expiryDate, today);
-    await prisma.notification.create({ data: { userId: shop.ownerId, type,
+    const notification = await prisma.notification.create({ data: { userId: shop.ownerId, type,
       title: st === "EXPIRED" ? `Expired: ${b.inventory.product.name}` : `Expiring soon: ${b.inventory.product.name}`,
       body: `${b.quantity} units (lot ${b.lotCode ?? "n/a"}) ${st === "EXPIRED" ? `expired ${-d} day(s) ago` : `expire in ${d} day(s)`}.`,
       data: { batchId: b.id, inventoryId: b.inventoryId } } });
-    created++;
+    emitToUser(
+  shop.ownerId,
+  REALTIME_EVENTS.NOTIFICATION_CREATED,
+  {
+    notificationId: notification.id,
+    batchId: b.id,
+    inventoryId: b.inventoryId,
+    status: st
+  }
+);
+      created++;
   }
   return { notificationsCreated: created };
 }
