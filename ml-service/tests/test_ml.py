@@ -86,3 +86,31 @@ def test_supplier_rank_weights_change_outcome():
 def test_supplier_rank_all_zero_weights_rejected():
     z = {"price": 0, "availability": 0, "delivery": 0, "reliability": 0, "distance": 0}
     assert c.post("/ml/supplier-rank", json={"required_quantity": 5, "offers": offers(), "weights": z}).status_code == 422
+
+def test_forecast_dates():
+    from datetime import datetime, timezone, timedelta
+    from app.services.forecasting import forecast
+
+    result = forecast("test-product", [], 7)
+
+    today = datetime.now(timezone.utc).date()
+
+    expected_dates = [
+        (today + timedelta(days=i)).isoformat()
+        for i in range(1, 8)
+    ]
+
+    assert result["forecast_dates"] == expected_dates
+    assert len(result["daily_forecast"]) == 7
+
+
+def test_forecast_horizons():
+    from app.services.forecasting import forecast
+
+    for horizon in [7, 14, 30]:
+
+        result = forecast("test-product", [], horizon)
+
+        assert len(result["forecast_dates"]) == horizon
+        assert len(result["daily_forecast"]) == horizon
+        assert result["horizon_days"] == horizon

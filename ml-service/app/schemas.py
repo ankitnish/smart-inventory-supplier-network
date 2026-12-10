@@ -25,12 +25,19 @@ class ForecastResponse(BaseModel):
     method: str
     method_version: str
     horizon_days: int
+
+    # Date-wise demand predictions
+    forecast_dates: list[date]
     daily_forecast: list[float]
+
     total_forecast: float
     daily_std: float
     history_days: int
+
     validation: list[ModelScore]
+
     fallback_reason: Optional[str] = None
+
     generated_at: datetime
 
 

@@ -11,8 +11,19 @@ import { buildReorderPayload, nextRecStatus, RecAction, riskFromMl, toDailyPairs
 export interface GenerateOptions { productIds?: string[]; reviewPeriodDays?: number; defaultLeadTimeDays?: number; serviceLevelZ?: number; historyDays?: number }
 const OPEN_ORDER_STATUSES = ["SUBMITTED", "ACCEPTED", "PROCESSING", "SHIPPED"] as const; // ordered but not yet received
 
-interface MlForecast { method: string; method_version: string; horizon_days: number; daily_forecast: number[]; total_forecast: number; daily_std: number;
-  history_days: number; validation: unknown[]; fallback_reason: string | null; generated_at: string }
+interface MlForecast {
+  method: string;
+  method_version: string;
+  horizon_days: number;
+  forecast_dates: string[];
+  daily_forecast: number[];
+  total_forecast: number;
+  daily_std: number;
+  history_days: number;
+  validation: unknown[];
+  fallback_reason: string | null;
+  generated_at: string;
+}
 interface MlStockout { days_remaining: number | null; stockout_before_replenishment: boolean; risk_level: string; explanation: string; assumptions: object }
 interface MlReorder { recommended_quantity: number; suggested_order_in_days: number; risk_level: string; safety_stock: number; demand_over_horizon: number; explanation: string; assumptions: object }
 interface MlRank { ranked: { offer_id: string; score: number; rank: number; factor_scores: object; contributions: object }[]; effective_weights: object; notes: string[] }
@@ -80,7 +91,15 @@ export async function generateRecommendations(shopId: string, opts: GenerateOpti
       generatedAt: now.toISOString(), source: "ml-service", methodVersion: forecast.method_version,
       inputs: { reviewPeriodDays: review, defaultLeadTimeDays: defaultLead, serviceLevelZ: z, historyDays, historyDaysUsed: forecast.history_days, onHand: item.quantity, reserved: item.reserved,
         effectiveAvailable: Math.round(effective * 100) / 100, incomingQuantity: incomingQty, dailyDemand: Math.round(dailyDemand * 1000) / 1000, dailyDemandStd: Math.round(forecast.daily_std * 1000) / 1000, leadTimeDays: leadTime },
-      forecast: { method: forecast.method, horizonDays: forecast.horizon_days, totalDemand: forecast.total_forecast, validation: forecast.validation, fallbackReason: forecast.fallback_reason },
+      forecast: {
+  method: forecast.method,
+  horizonDays: forecast.horizon_days,
+  totalDemand: forecast.total_forecast,
+  forecastDates: forecast.forecast_dates,
+  dailyForecast: forecast.daily_forecast,
+  validation: forecast.validation,
+  fallbackReason: forecast.fallback_reason
+},
       stockout: { daysRemaining: stockout.days_remaining, beforeReplenishment: stockout.stockout_before_replenishment, risk: stockout.risk_level, explanation: stockout.explanation },
       reorder: { quantity: reorder.recommended_quantity, safetyStock: reorder.safety_stock, demandOverHorizon: reorder.demand_over_horizon, suggestedOrderInDays: reorder.suggested_order_in_days, ml: reorder.assumptions },
       suggestedOrderDate: orderDate.toISOString().slice(0, 10),

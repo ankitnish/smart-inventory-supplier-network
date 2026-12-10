@@ -1,4 +1,5 @@
 "use client";
+import { TrendingUp } from "lucide-react";
 import { CalendarClock } from "lucide-react";
 import Link from "next/link";
 import { socket } from "@/lib/socket";
@@ -17,6 +18,11 @@ const NAVS: Record<Role, NavItem[]> = {
   SHOP_OWNER: [
     { href: "/shop/dashboard", label: "Dashboard", icon: LayoutDashboard }, { href: "/shop/products", label: "Products", icon: Boxes },
     { href: "/shop/inventory", label: "Inventory", icon: ClipboardList }, { href: "/shop/expiry", label: "Expiry Management", icon: CalendarClock },{ href: "/shop/sales", label: "Sales", icon: ShoppingCart }, { href: "/shop/analytics", label: "Analytics", icon: BarChart3 },
+    {
+  href: "/shop/forecasting",
+  label: "Demand Forecasting",
+  icon: TrendingUp
+},
     { href: "/shop/recommendations", label: "Recommendations", icon: Sparkles }, { href: "/shop/suppliers", label: "Suppliers", icon: PackageSearch }, { href: "/shop/purchase-orders", label: "Purchase orders", icon: Truck },
   ],
   SUPPLIER: [

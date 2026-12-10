@@ -1,4 +1,13 @@
 "use client";
+import {
+  AreaChart,
+  Area,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ResponsiveContainer
+} from "recharts";
 import Link from "next/link";
 import { useState } from "react";
 import { ChevronDown, Sparkles } from "lucide-react";
@@ -13,6 +22,12 @@ interface GenResult { generated: unknown[]; skipped: { inventoryId: string; name
 
 function Detail({ r }: { r: Recommendation }) {
   const a = r.assumptions; const i = a.inputs;
+  const forecastData = (a.forecast.forecastDates ?? [])
+    .map((date, index) => ({
+      date,
+      demand: a.forecast.dailyForecast?.[index]
+    }))
+    .filter((point) => typeof point.demand === "number");
   const rows: [string, string][] = [
     ["On hand", String(i.onHand)], ["Counted as available", String(i.effectiveAvailable)], ["Already on order", String(i.incomingQuantity)],
     ["Expected daily demand", `${i.dailyDemand} (±${i.dailyDemandStd})`], ["Lead time used", `${i.leadTimeDays} days`], ["Planning period", `${i.leadTimeDays} lead + ${i.reviewPeriodDays} review days`],
@@ -22,6 +37,66 @@ function Detail({ r }: { r: Recommendation }) {
   return (
     <div className="mt-3 rounded-lg border border-line bg-bg2 p-4 text-sm">
       <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-2">{rows.map(([k, v]) => <div key={k} className="flex justify-between gap-3"><dt className="text-muted">{k}</dt><dd className="text-right font-medium">{v}</dd></div>)}</dl>
+      {forecastData.length > 0 && (
+        <div className="mt-5 rounded-xl border border-line p-4">
+
+          <h3 className="text-base font-semibold">
+            Demand Forecast
+          </h3>
+
+          <p className="mt-1 text-xs text-muted">
+            Predicted daily product demand for the next{" "}
+            {a.forecast.horizonDays} days.
+          </p>
+
+          <div className="my-4">
+            <p className="text-xs text-muted">
+              Total predicted demand
+            </p>
+
+            <p className="text-2xl font-semibold text-lime">
+              {a.forecast.totalDemand.toFixed(1)} units
+            </p>
+          </div>
+
+          <div className="h-64 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart data={forecastData}>
+
+                <CartesianGrid
+                  strokeDasharray="3 3"
+                  opacity={0.15}
+                />
+
+                <XAxis
+                  dataKey="date"
+                  tick={{ fontSize: 10 }}
+                  tickFormatter={(value) => value.slice(5)}
+                />
+
+                <YAxis
+                  allowDecimals={true}
+                  tick={{ fontSize: 11 }}
+                />
+
+                <Tooltip />
+
+                <Area
+                  type="monotone"
+                  dataKey="demand"
+                  name="Predicted demand"
+                  stroke="#84cc16"
+                  fill="#84cc16"
+                  fillOpacity={0.15}
+                  strokeWidth={2}
+                />
+
+              </AreaChart>
+            </ResponsiveContainer>
+          </div>
+
+        </div>
+      )}
       {a.forecast.fallbackReason && <div className="mt-3"><Alert tone="amber">{a.forecast.fallbackReason}</Alert></div>}
       {a.perishable && <p className="mt-3 text-muted">Perishable stock: {a.perishable.sellableQuantity} sellable, {a.perishable.expiredQuantity} expired, <b className="text-ink">{a.perishable.projectedWaste} projected to expire unsold</b> (not counted as available).</p>}
       {!!a.forecast.validation.length && <div className="mt-3"><p className="mb-1 text-muted">Back-test error on your own history (lower is better)</p>

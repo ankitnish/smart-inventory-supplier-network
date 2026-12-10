@@ -22,7 +22,10 @@ export interface Recommendation {
   assumptions: {
     generatedAt: string; methodVersion: string; suggestedOrderDate: string;
     inputs: { onHand: number; effectiveAvailable: number; incomingQuantity: number; dailyDemand: number; dailyDemandStd: number; leadTimeDays: number; reviewPeriodDays: number; historyDaysUsed: number; serviceLevelZ: number };
-    forecast: { method: string; horizonDays: number; totalDemand: number; validation: { method: string; mae: number | null; rmse: number | null }[]; fallbackReason: string | null };
+    forecast: {
+      method: string; forecastDates?: string[];
+      dailyForecast?: number[]; horizonDays: number; totalDemand: number; validation: { method: string; mae: number | null; rmse: number | null }[]; fallbackReason: string | null
+    };
     stockout: { daysRemaining: number | null; beforeReplenishment: boolean; risk: string; explanation: string };
     reorder: { quantity: number; safetyStock: number; demandOverHorizon: number; suggestedOrderInDays: number };
     supplier: { name: string; unitPrice: string; leadTimeDays: number; minOrderQty: number; availableQuantity: number; rank?: number; score?: number } | null;

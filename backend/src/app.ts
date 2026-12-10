@@ -1,4 +1,5 @@
 import express from "express";
+import forecasting from "./modules/forecasting/forecasting.routes";
 import helmet from "helmet";
 import cors from "cors";
 import cookieParser from "cookie-parser";
@@ -36,6 +37,7 @@ export function createApp() {
   app.use("/api/notifications", notifications);
   app.use("/api/admin", admin); // every route requires an ACTIVE administrator, checked server-side
   app.use("/api/recommendations", recommendations); // advisory only: never orders or changes stock by itself
+  app.use("/api/forecasting", forecasting);
   app.use("/api/supplier", supplierPortal);       // supplier portal (listings, stock, incoming orders, deliveries)
   // Next modules (Phase 2+): products, inventory, sales, purchase-orders, deliveries, analytics, recommendations, notifications, admin
   app.use((_req, res) => res.status(404).json({ success: false, error: { code: "NOT_FOUND", message: "Route not found" } }));
