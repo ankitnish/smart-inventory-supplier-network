@@ -81,6 +81,7 @@ model User {
   notifications Notification[]
   auditLogs     AuditLog[]    @relation("AuditActor")
   @@index([role, status])
+  sessionVersion Int @default(0)
 }
 
 model Shop {

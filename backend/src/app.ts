@@ -1,4 +1,5 @@
 import express from "express";
+import { csrfProtection } from "./middleware/csrf";
 import forecasting from "./modules/forecasting/forecasting.routes";
 import helmet from "helmet";
 import cors from "cors";
@@ -25,6 +26,7 @@ export function createApp() {
   app.use(cors({ origin: env.CORS_ORIGIN.split(","), credentials: true })); // explicit allow-list, never "*"
   app.use(express.json({ limit: "100kb" }));
   app.use(cookieParser());
+  app.use(csrfProtection);
   app.use(rateLimit({ windowMs: 60_000, limit: 300, standardHeaders: true, legacyHeaders: false }));
   app.get("/api/health", (_req, res) => res.json({ status: "ok" }));
   app.use("/api/auth", auth);

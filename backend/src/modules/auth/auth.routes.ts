@@ -22,7 +22,18 @@ const registerSchema = z.discriminatedUnion("accountType", [
     businessName: z.string().trim().min(2).max(120), address: z.string().trim().max(200).optional() }),
 ]);
 
-const sign = (id: string) => jwt.sign({ sub: id }, env.JWT_SECRET, { expiresIn: env.JWT_EXPIRES_IN as jwt.SignOptions["expiresIn"] });
+const sign = (id: string, sessionVersion: number) =>
+  jwt.sign(
+    {
+      sub: id,
+      sessionVersion
+    },
+    env.JWT_SECRET,
+    {
+      algorithm: "HS256",
+      expiresIn: env.JWT_EXPIRES_IN as jwt.SignOptions["expiresIn"]
+    }
+  );
 const cookieOpts = { httpOnly: true, sameSite: "lax" as const, secure: env.NODE_ENV === "production", maxAge: 8 * 3600_000 };
 const DUMMY_HASH = bcrypt.hashSync("dummy-password-for-timing", 12);
 
@@ -50,12 +61,37 @@ r.post("/login", limiter, asyncHandler(async (req, res) => {
   }
   if (user.status === "SUSPENDED" || user.status === "REJECTED") throw new HttpError(403, inactiveMessage(user.status, user.shop?.verificationNote ?? user.supplier?.verificationNote), "ACCOUNT_INACTIVE");
   await prisma.user.update({ where: { id: user.id }, data: { failedLogins: 0, lockedUntil: null } });
-  const token = sign(user.id);
+  const token = sign(user.id, user.sessionVersion);
   res.cookie("sid", token, cookieOpts);
   ok(res, { token, user: { id: user.id, name: user.name, role: user.role, status: user.status } });
 }));
 
-r.post("/logout", (_req, res) => { res.clearCookie("sid"); ok(res, { loggedOut: true }); });
+r.post(
+  "/logout",
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    await prisma.user.update({
+      where: {
+        id: req.user!.id
+      },
+      data: {
+        sessionVersion: {
+          increment: 1
+        }
+      }
+    });
+
+    res.clearCookie("sid", {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: env.NODE_ENV === "production"
+    });
+
+    ok(res, {
+      loggedOut: true
+    });
+  })
+);
 r.get("/me", requireAuth, asyncHandler(async (req, res) => {
   const u = await prisma.user.findUniqueOrThrow({ where: { id: req.user!.id }, select: { id: true, name: true, email: true, role: true, status: true } });
   ok(res, u);
@@ -79,7 +115,35 @@ r.post("/reset-password", limiter, asyncHandler(async (req, res) => {
   const hash = crypto.createHash("sha256").update(token).digest("hex");
   const user = await prisma.user.findFirst({ where: { resetTokenHash: hash, resetTokenExp: { gt: new Date() } } });
   if (!user) throw new HttpError(400, "Reset link is invalid or expired", "BAD_TOKEN");
-  await prisma.user.update({ where: { id: user.id }, data: { passwordHash: await bcrypt.hash(pw, 12), resetTokenHash: null, resetTokenExp: null, failedLogins: 0, lockedUntil: null } });
+  const passwordHash = await bcrypt.hash(pw, 12);
+
+const updated = await prisma.user.updateMany({
+  where: {
+    id: user.id,
+    resetTokenHash: hash,
+    resetTokenExp: {
+      gt: new Date()
+    }
+  },
+  data: {
+    passwordHash,
+    resetTokenHash: null,
+    resetTokenExp: null,
+    failedLogins: 0,
+    lockedUntil: null,
+    sessionVersion: {
+      increment: 1
+    }
+  }
+});
+
+if (updated.count !== 1) {
+  throw new HttpError(
+    400,
+    "Reset link is invalid or expired",
+    "BAD_TOKEN"
+  );
+}
   await prisma.auditLog.create({ data: { actorId: user.id, action: "auth.reset-password", entity: "User", entityId: user.id, ip: req.ip } });
   ok(res, { message: "Password updated." });
 }));

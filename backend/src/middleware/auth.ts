@@ -15,10 +15,59 @@ export async function requireAuth(req: Request, _res: Response, next: NextFuncti
     const token = req.cookies?.sid ?? req.headers.authorization?.replace(/^Bearer /, "");
     if (!token) throw new HttpError(401, "Authentication required", "UNAUTHENTICATED");
     let sub: string;
-    try { sub = (jwt.verify(token, env.JWT_SECRET) as { sub: string }).sub; }
-    catch { throw new HttpError(401, "Session expired or invalid", "UNAUTHENTICATED"); }
+let sessionVersion: number;
+
+try {
+  if (typeof token !== "string") {
+    throw new Error("Invalid token");
+  }
+
+  const payload = jwt.verify(
+    token,
+    env.JWT_SECRET,
+    {
+      algorithms: ["HS256"]
+    }
+  );
+
+  if (
+    typeof payload === "string" ||
+    typeof payload.sub !== "string" ||
+    !payload.sub.trim() ||
+    typeof payload.exp !== "number" ||
+    !Number.isFinite(payload.exp) ||
+    payload.exp * 1000 <= Date.now()
+  ) {
+    throw new Error("Invalid token payload");
+  }
+
+  if (
+  typeof payload.sessionVersion !== "number" ||
+  !Number.isSafeInteger(payload.sessionVersion) ||
+  payload.sessionVersion < 0
+) {
+  throw new Error("Invalid session version");
+}
+
+sub = payload.sub;
+sessionVersion = payload.sessionVersion;
+
+} catch {
+  throw new HttpError(
+    401,
+    "Session expired or invalid",
+    "UNAUTHENTICATED"
+  );
+}
     const u = await prisma.user.findUnique({ where: { id: sub }, include: { shop: true, supplier: true } });
     if (!u) throw new HttpError(401, "Account not found", "UNAUTHENTICATED");
+    if (u.sessionVersion !== sessionVersion) {
+  throw new HttpError(
+    401,
+    "Session revoked. Please log in again.",
+    "SESSION_REVOKED"
+  );
+}
     if (u.status === "SUSPENDED" || u.status === "REJECTED") throw new HttpError(403, "Account is not active", "ACCOUNT_INACTIVE");
     req.user = { id: u.id, role: u.role, status: u.status, shopId: u.shop?.id, supplierId: u.supplier?.id };
     next();

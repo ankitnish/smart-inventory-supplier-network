@@ -64,9 +64,27 @@ useEffect(() => {
     reload();
   };
 
-  const handleDisconnect = () => {
-    console.log("[Socket.IO] Disconnected");
-  };
+const handleDisconnect = async (reason: string) => {
+  console.log("[Socket.IO] Disconnected:", reason);
+
+  if (reason !== "io server disconnect") {
+    return;
+  }
+
+  try {
+    // Verify the current HTTP session before reconnecting.
+    await api("/auth/me");
+
+    if (!socket.connected) {
+      socket.connect();
+    }
+
+  } catch {
+    console.warn(
+      "[Socket.IO] Session is no longer valid"
+    );
+  }
+};
 
   const handleConnectError = (error: Error) => {
     console.warn("[Socket.IO]", error.message);

@@ -8,3 +8,4 @@ __pycache__/
 frontend-old/
 frontend-old/
 *.tsbuildinfo
+*.dump

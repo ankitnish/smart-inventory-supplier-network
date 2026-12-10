@@ -7,4 +7,4 @@ COPY . .
 RUN npx prisma generate && npm run build
 EXPOSE 4000
 # Dev setup: `db push` creates tables from schema.prisma. Switch to `migrate deploy` once migrations are committed.
-CMD ["sh", "-c", "npx prisma db push --skip-generate && node dist/src/server.js"]
+CMD ["sh", "-c", "npx prisma db push --skip-generate && exec node dist/src/server.js"]

@@ -4,6 +4,9 @@ import { createAdapter } from "@socket.io/redis-adapter";
 import Redis from "ioredis";
 import { env } from "../config/env";
 
+let publisher: Redis | null = null;
+let subscriber: Redis | null = null;
+
 export async function initializeRedisAdapter(
   io: Server
 ): Promise<void> {
@@ -38,6 +41,8 @@ export async function initializeRedisAdapter(
     ]);
 
     io.adapter(createAdapter(pubClient, subClient));
+    publisher = pubClient;
+subscriber = subClient;
 
     console.log(
       "[Socket.IO] Redis adapter connected successfully"
@@ -55,4 +60,29 @@ export async function initializeRedisAdapter(
       "[Socket.IO] Falling back to local adapter"
     );
   }
+}
+
+export async function closeRedisAdapter(): Promise<void> {
+  const clients = [publisher, subscriber];
+
+  publisher = null;
+  subscriber = null;
+
+  await Promise.all(
+    clients.map(async (client) => {
+      if (!client) return;
+
+      try {
+        if (client.status === "ready") {
+          await client.quit();
+        }
+      } catch (error) {
+        console.error("[Redis] Shutdown error:", error);
+      } finally {
+        client.disconnect();
+      }
+    })
+  );
+
+  console.log("[Redis] Connections closed");
 }
