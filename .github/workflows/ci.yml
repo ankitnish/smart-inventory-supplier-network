@@ -215,7 +215,7 @@ jobs:
       - name: Wait for application
         run: |
           for i in {1..90}; do
-            if curl -fsS http://localhost:4000/health \
+            if curl -fsS http://localhost:4000/api/health \
               && curl -fsS http://localhost:3000/login > /dev/null; then
               exit 0
             fi
