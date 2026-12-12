@@ -9,3 +9,8 @@ frontend-old/
 frontend-old/
 *.tsbuildinfo
 *.dump
+# Playwright generated files
+playwright-report/
+test-results/
+playwright/.cache/
+playwright/.auth/

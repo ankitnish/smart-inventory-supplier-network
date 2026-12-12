@@ -38,12 +38,48 @@ describe("account verification", () => {
     await expect(setUserStatus(admin.id, "missing-id", "ACTIVE")).rejects.toMatchObject({ status: 404 });
   });
 
-  it("lets only one of two simultaneous decisions win", async () => {
-    const a1 = await makeAdmin(); const a2 = await makeAdmin(); const u = await pendingShop();
-    const res = await Promise.allSettled([setUserStatus(a1.id, u.id, "ACTIVE"), setUserStatus(a2.id, u.id, "REJECTED", "Duplicate application")]);
-    expect(res.filter((r) => r.status === "fulfilled")).toHaveLength(1);
-    expect(await prisma.auditLog.count({ where: { entityId: u.id, action: { in: ["user.active", "user.rejected"] } } })).toBe(1);
+it("lets only one of two simultaneous approvals win", async () => {
+  const a1 = await makeAdmin();
+  const a2 = await makeAdmin();
+  const u = await pendingShop();
+
+  const results = await Promise.allSettled([
+    setUserStatus(a1.id, u.id, "ACTIVE"),
+    setUserStatus(a2.id, u.id, "ACTIVE")
+  ]);
+
+  expect(
+    results.filter(r => r.status === "fulfilled")
+  ).toHaveLength(1);
+
+  expect(
+    results.filter(r => r.status === "rejected")
+  ).toHaveLength(1);
+
+  const updated = await prisma.user.findUniqueOrThrow({
+    where: { id: u.id }
   });
+
+  expect(updated.status).toBe("ACTIVE");
+
+  expect(
+    await prisma.auditLog.count({
+      where: {
+        entityId: u.id,
+        action: "user.active"
+      }
+    })
+  ).toBe(1);
+
+  expect(
+    await prisma.notification.count({
+      where: {
+        userId: u.id,
+        type: "account.status"
+      }
+    })
+  ).toBe(1);
+});
 
   it("suspends and reactivates a live account", async () => {
     const admin = await makeAdmin(); const { user } = await makeShop();
