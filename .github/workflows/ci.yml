@@ -108,3 +108,83 @@ jobs:
 
       - name: Run ML tests
         run: python -m pytest -q tests
+
+
+          integration:
+    name: Backend Integration Tests
+    runs-on: ubuntu-latest
+
+    needs: backend
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: sisn_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d sisn_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/sisn_test
+      JWT_SECRET: ci-only-integration-test-secret-123456789
+      CORS_ORIGIN: http://localhost:3000
+      ML_SERVICE_URL: http://localhost:8000
+
+    defaults:
+      run:
+        working-directory: backend
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install backend dependencies
+        run: npm ci
+
+      - name: Generate Prisma client
+        run: npx prisma generate
+
+      - name: Build ML service
+        run: docker build -t sisn-ml-ci ../ml-service
+
+      - name: Start ML service
+        run: |
+          docker run -d --name sisn-ml-ci \
+            -p 8000:8000 sisn-ml-ci
+
+      - name: Wait for ML service
+        run: |
+          for i in {1..60}; do
+            if curl -fsS http://localhost:8000/health; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs sisn-ml-ci
+          exit 1
+
+      - name: Run integration tests
+        run: npm run test:integration
+
+      - name: ML service logs on failure
+        if: failure()
+        run: docker logs sisn-ml-ci || true
+
+      - name: Cleanup ML service
+        if: always()
+        run: docker rm -f sisn-ml-ci || true
