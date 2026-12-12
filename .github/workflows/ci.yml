@@ -110,7 +110,7 @@ jobs:
         run: python -m pytest -q tests
 
 
-          integration:
+  integration:
     name: Backend Integration Tests
     runs-on: ubuntu-latest
 
