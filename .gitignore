@@ -14,3 +14,8 @@ playwright-report/
 test-results/
 playwright/.cache/
 playwright/.auth/
+
+# Private environment configurations
+.env.*
+!.env.example
+!.env.production.example
