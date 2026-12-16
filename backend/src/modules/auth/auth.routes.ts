@@ -34,7 +34,14 @@ const sign = (id: string, sessionVersion: number) =>
       expiresIn: env.JWT_EXPIRES_IN as jwt.SignOptions["expiresIn"]
     }
   );
-const cookieOpts = { httpOnly: true, sameSite: "lax" as const, secure: env.NODE_ENV === "production", maxAge: 8 * 3600_000 };
+const cookieOpts = {
+  httpOnly: true,
+  sameSite: env.NODE_ENV === "production"
+    ? ("none" as const)
+    : ("lax" as const),
+  secure: env.NODE_ENV === "production",
+  maxAge: 8 * 3600_000,
+};
 const DUMMY_HASH = bcrypt.hashSync("dummy-password-for-timing", 12);
 
 r.post("/register", limiter, asyncHandler(async (req, res) => {
@@ -83,7 +90,9 @@ r.post(
 
     res.clearCookie("sid", {
       httpOnly: true,
-      sameSite: "lax",
+      sameSite: env.NODE_ENV === "production"
+  ? "none"
+  : "lax",
       secure: env.NODE_ENV === "production"
     });
 
